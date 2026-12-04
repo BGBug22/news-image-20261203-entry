@@ -7,7 +7,7 @@
 //
 // Local run:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const OUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -20,7 +20,25 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-copyFileSync(IMAGE, join(OUT_DIR, 'entry.png'));
+// The grader hands us a folder that already exists; creating it only when
+// it is missing keeps a plain local run working too, and never removes
+// anything that is already there.
+if (!existsSync(OUT_DIR)) mkdirSync(OUT_DIR, { recursive: true });
+if (!statSync(OUT_DIR).isDirectory()) {
+  console.error(`${OUT_DIR}: not a directory`);
+  process.exit(1);
+}
+
+const target = join(OUT_DIR, 'entry.png');
+copyFileSync(IMAGE, target);
+
+// Read the copy back and compare it with the source, so a short write or
+// a clobbered output directory is reported instead of silently graded.
+const written = readFileSync(target);
+if (!written.equals(data)) {
+  console.error(`${target}: written bytes differ from entry.png`);
+  process.exit(1);
+}
 
 // The gate's limits for this competition: a whole PNG or JPEG, at most
 // 1 MiB and at most 1024 by 1024 pixels. Returns one line per violation,
